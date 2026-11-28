@@ -122,13 +122,20 @@ export function stop() {
 // game always opens at the top of the site, so fixed and sticky elements (nav,
 // profile card) sit where they naturally are. Exiting leaves the real page
 // where it was.
-function captureFullPage(root, W, Hw, PS) {
+async function captureFullPage(root, W, Hw, PS) {
+  const cssText = await pageFontCss();
   // Lets page effects (the nav button's loading glitch) hold still for the picture.
   document.documentElement.setAttribute('data-dm-capture', '');
   return domToCanvas(root, {
     width: W,
     height: Hw,
     scale: PS,
+    font: cssText ? { cssText } : {},
+    // Safari/Firefox only: the lib redraws the snapshot once per embedded image
+    // so late-decoding images still land, waiting i + this many ms before
+    // draw i. The 100ms default cost ~5s on this page; at 0 the growing i still
+    // spreads ~1s of redraws, which was enough for every image in WebKit.
+    drawImageInterval: 0,
     // Safari never fires loadeddata for preload="metadata" videos, and the
     // lib waits this long per pending media before drawing anyway.
     timeout: 1500,
@@ -136,6 +143,50 @@ function captureFullPage(root, W, Hw, PS) {
     // crashes WebKit.
     filter: (n) => !(n instanceof Element) || !(n.hasAttribute('data-dm-fx') || (n.tagName === 'VIDEO' && n.readyState < 2)),
   }).finally(() => document.documentElement.removeAttribute('data-dm-capture'));
+}
+
+// Left alone, the capture lib embeds every face in the Google Fonts sheets:
+// all weights in every script subset, ~25 downloads the page itself never made
+// (~0.9s on a real network). Hand it only the faces the page actually loaded,
+// which are browser-cache hits. Nothing matched: fall back to the lib's own
+// embedding (via the @import in index.css).
+let fontCss;
+function pageFontCss() {
+  return (fontCss ??= (async () => {
+    // A face is family + weight + style + subset; a subset is told apart by
+    // where its unicode-range starts (latin U+0, latin-ext U+100, ...).
+    // (Resource Timing would be simpler, but Chrome leaves out fonts that a
+    // cross-origin stylesheet loaded.)
+    const key = (family, weight, style, range) =>
+      [family.replace(/["']/g, ''), weight, style, parseInt(range.match(/U\+([0-9a-f]+)/i)?.[1], 16)].join('|');
+    const loaded = new Set(
+      [...document.fonts].filter((f) => f.status === 'loaded').map((f) => key(f.family, f.weight, f.style, f.unicodeRange)),
+    );
+    const sheets = [...document.querySelectorAll('link[rel="stylesheet"][href^="https://fonts.googleapis.com/"]:not([data-dm-font])')];
+    const css = (await Promise.all(sheets.map((l) => fetch(l.href).then((r) => r.text())))).join('\n');
+    const matched = new Set();
+    const faces = await Promise.all(
+      (css.match(/@font-face\s*{[^}]*}/g) || []).map(async (face) => {
+        const prop = (name) => face.match(new RegExp(`${name}:\\s*([^;]+)`))?.[1].trim() ?? '';
+        const url = face.match(/url\(([^)]+)\)/)?.[1];
+        const k = key(prop('font-family'), prop('font-weight'), prop('font-style'), prop('unicode-range'));
+        if (!url || !loaded.has(k)) return '';
+        matched.add(k);
+        const blob = await (await fetch(url)).blob();
+        const data = await new Promise((r) => {
+          const fr = new FileReader();
+          fr.onload = () => r(fr.result);
+          fr.readAsDataURL(blob);
+        });
+        return face.replace(url, data);
+      }),
+    );
+    // A loaded face we failed to match (another engine serialising weight or
+    // range differently) would draw in a fallback font: use the lib's way instead.
+    const families = new Set(faces.filter(Boolean).map((f) => f.match(/font-family:\s*([^;]+)/)[1].replace(/["']/g, '').trim()));
+    if ([...loaded].some((k) => families.has(k.split('|')[0]) && !matched.has(k))) return '';
+    return faces.join('\n').trim();
+  })().catch(() => ''));
 }
 
 const HUD_CSS = `
@@ -414,7 +465,8 @@ function createGame(shot, { W, H, Hw, PS, input, at }, onStop) {
   const $ = (sel) => hud.querySelector(sel);
   const pctEl = $('[data-pct]'), fillEl = $('[data-fill]'), knob = $('[data-knob]');
   const hintEl = $('[data-hint]');
-  // Each mobile tip goes once its control is used (stick touched; shot or gun picked).
+  // Each mobile tip goes once its control is used: the stick tip when it's
+  // touched, the gun tip then too (or on a shot / gun pick, if that's first).
   const tipDone = (k) => $(`[data-tip=${k}]`).classList.add('gone');
   // The stick wiggles by itself (.demo) while the hint is up, until it's touched.
   const hideHint = () => {
@@ -481,7 +533,7 @@ function createGame(shot, { W, H, Hw, PS, input, at }, onStop) {
   const heading = [...document.querySelectorAll('h1, h2, h3')]
     .map((el) => {
       const r = textBox(el);
-      return { el, left: r.left, right: r.right, top: r.top + scrollY, w: r.width };
+      return { el, left: r.left, right: r.right, top: r.top + scrollY, bottom: r.bottom + scrollY, w: r.width };
     })
     .filter((h) => h.w && h.left >= 0 && h.right <= W && h.top > 60 && h.top < H * 1.5)
     .sort((a, b) => parseFloat(getComputedStyle(b.el).fontSize) - parseFloat(getComputedStyle(a.el).fontSize))[0];
@@ -502,8 +554,9 @@ function createGame(shot, { W, H, Hw, PS, input, at }, onStop) {
   };
   let camY = 0, follow = true;
   // Hints around the crosshair for 10s (restarted on a control switch); the
-  // click/tap line goes at the first shot.
-  let fired = false, tagEnd = 10;
+  // click/tap line goes at the first shot, the move/sprint/gun keys at the
+  // first move (WASD or the stick).
+  let fired = false, moved = false, tagEnd = 10;
   // Crosshair, screen coords: under the real cursor on desktop, screen centre on
   // touch (or when the game was opened from the keyboard).
   const mouse = !isTouch && at ? { ...at } : { x: W / 2, y: H / 2 };
@@ -515,7 +568,21 @@ function createGame(shot, { W, H, Hw, PS, input, at }, onStop) {
     const layer = mk(), tint = mk();
     return { S, layer, tint, lg: layer.getContext('2d'), tg: tint.getContext('2d') };
   })();
-  const aimW = () => ({ x: mouse.x, y: mouse.y + camY }); // world coords
+  // Opening demo: a moment in, he fires one blaster bolt at the crosshair, so
+  // first-timers see what this mode does. Crosshair off screen: at the
+  // headline beside him instead. Skipped only if the player already shot.
+  let demo = {};
+  // The headline's last letter: scan its middle rows in from the right edge
+  // for solid ink (bolts land exactly where they're aimed).
+  const demoTarget = () => {
+    if (!heading) return;
+    const h = heading.bottom - heading.top;
+    for (const f of [0.5, 0.35, 0.65]) {
+      const y = heading.top + h * f;
+      for (let x = Math.ceil(heading.right); x > heading.left; x--) if (solid(x, y)) return { x: x - 4, y };
+    }
+  };
+  const aimW = () => demo?.target || { x: mouse.x, y: mouse.y + camY }; // world coords
   let weapon = 0, firing = false, tapped = false, fireId = null, shake = 0, raf = 0, last = performance.now();
   const lastShot = WEAPONS.map(() => -1e9);
   let chunks = [], bullets = [], particles = [], drones = [], bombs = [], marks = [];
@@ -583,7 +650,7 @@ function createGame(shot, { W, H, Hw, PS, input, at }, onStop) {
       // e.code, not e.key: with Shift held the digits arrive as !@#$
       const digit = /^Digit([1-4])$/.exec(e.code);
       if (digit) setWeapon(+digit[1] - 1);
-      if ('adws'.includes(kk)) follow = true;
+      if ('adws'.includes(kk)) follow = moved = true;
       keys.add(kk);
     } else keys.delete(kk);
     if (key in map) e.preventDefault();
@@ -635,6 +702,8 @@ function createGame(shot, { W, H, Hw, PS, input, at }, onStop) {
       audio?.resume();
       stickEl.classList.remove('demo'); // CSS animation would override the knob's inline transform
       tipDone('stick');
+      tipDone('gun');
+      moved = true;
       stick.id = e.pointerId;
       stickEl.setPointerCapture?.(e.pointerId);
     }
@@ -1444,6 +1513,22 @@ function createGame(shot, { W, H, Hw, PS, input, at }, onStop) {
   let shownPct = '';
   function update(dt, now) {
     updatePlayer(dt);
+    if (demo) {
+      if (fired || won) demo = null;
+      else {
+        // aim (null = the crosshair), give the arm a beat to swing, fire, look back
+        if (t > 0.6 && demo.target === undefined) {
+          const off = mouse.x < 0 || mouse.x >= W || mouse.y < 0 || mouse.y >= H;
+          demo.target = (off && demoTarget()) || null;
+        }
+        if (t > 0.9 && !demo.shot) {
+          demo.shot = true;
+          releaseBlaster(now);
+          stats.shots--; // not the player's shot
+        }
+        if (t > 1.3) demo = null;
+      }
+    }
     P.walk += Math.abs(P.vx) * dt * 0.06;
     P.recoil = Math.max(0, P.recoil - dt * 8);
     P.squash = Math.max(0, (P.squash || 0) - dt * 6);
@@ -1791,7 +1876,9 @@ function createGame(shot, { W, H, Hw, PS, input, at }, onStop) {
     if (!won) {
       drawCrosshair(ctx, mouse.x, mouse.y);
       const fade = Math.min(1, (tagEnd - t) * 2);
-      if (fade > 0 && !isTouch) drawKeyHint(ctx, mouse.x, mouse.y, { down: keys, gun: weapon, mouse: !fired, touch: canTouch }, fade, W, H);
+      if (fade > 0 && !isTouch) {
+        if (!moved || !fired) drawKeyHint(ctx, mouse.x, mouse.y, { down: keys, gun: weapon, keys: !moved, mouse: !fired, touch: canTouch }, fade, W, H);
+      }
       else if (fade > 0 && !fired) drawAimTag(ctx, mouse.x, mouse.y, 'TAP TO SHOOT', fade, W, H);
     }
   }

@@ -3,11 +3,18 @@ import Icon from './Icon';
 import { track } from '../../analytics';
 import fx from './DestroyModeToggle.module.css';
 
-// Game code (and its page-capture lib) is only downloaded on first tap.
+// Game code (and its page-capture lib) is only downloaded once someone reaches for the button.
 let gameRequested = false;
 const loadGame = () => {
   gameRequested = true;
   return import('../../game/destroyMode.js');
+};
+// First sign of intent (hover, focus, touch): fetch the chunk and start loading
+// lazy images now. The page capture waits up to 1.5s for any image that hasn't
+// loaded yet, and offscreen lazy ones never would on their own.
+const warm = () => {
+  document.querySelectorAll('#root img[loading="lazy"]').forEach((img) => (img.loading = 'eager'));
+  loadGame();
 };
 
 // Every page load: the icon glitches once, hinting at the chaos behind it.
@@ -58,7 +65,7 @@ const DestroyModeToggle = () => {
     const at = e.detail ? { x: e.clientX, y: e.clientY } : null; // detail 0 = Enter/Space
     pointer.current = null;
     setTease(false);
-    // Show loading before the chunk download, which is the slow part on a real network.
+    // Show loading right away: chunk download plus page capture take a moment.
     if (state === 'off') setState('loading');
     const game = await loadGame();
     if (game.isRunning()) {
@@ -75,7 +82,9 @@ const DestroyModeToggle = () => {
   const glitch = state === 'loading' && !reducedMotion() ? 'loading' : tease ? 'tease' : null;
   return (
     <button
-      onPointerDown={(e) => (pointer.current = e.pointerType)}
+      onPointerEnter={warm}
+      onFocus={warm}
+      onPointerDown={(e) => ((pointer.current = e.pointerType), warm())}
       onClick={toggle}
       className={`relative p-3 rounded-xl transition-all duration-200 hover:bg-white/30 dark:hover:bg-gray-700/30 group ${glitch ? fx[glitch] : state === 'loading' ? 'animate-pulse' : ''}`}
       style={{

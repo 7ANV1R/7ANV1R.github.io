@@ -346,16 +346,18 @@ export function drawKeyHint(g, x, y, o, alpha, W, H) {
   y = Math.max(8 + lh / 2, Math.min(H - 8 - lh / 2, y));
   g.save();
   g.globalAlpha = alpha;
-  // left: W / A S D / SHIFT
+  // left: W / A S D / SHIFT (o.keys: until the first move)
   const lx = x - SIDE - lw, ly = y - lh / 2, on = (k) => o.down.has(k);
-  keycap(g, lx + KEY + KGAP, ly, KEY, KEY, 'W', 'FLY', on('w'));
-  keycap(g, lx, ly + KEY + KGAP, KEY, KEY, 'A', 'LEFT', on('a'));
-  keycap(g, lx + KEY + KGAP, ly + KEY + KGAP, KEY, KEY, 'S', 'SINK', on('s'));
-  keycap(g, lx + (KEY + KGAP) * 2, ly + KEY + KGAP, KEY, KEY, 'D', 'RIGHT', on('d'));
-  keycap(g, lx, ly + (KEY + KGAP) * 2, lw, 34, 'SHIFT  ·  SPRINT', '', on('shift'));
-  // right: mouse, then gun keys
+  if (o.keys) {
+    keycap(g, lx + KEY + KGAP, ly, KEY, KEY, 'W', 'FLY', on('w'));
+    keycap(g, lx, ly + KEY + KGAP, KEY, KEY, 'A', 'LEFT', on('a'));
+    keycap(g, lx + KEY + KGAP, ly + KEY + KGAP, KEY, KEY, 'S', 'SINK', on('s'));
+    keycap(g, lx + (KEY + KGAP) * 2, ly + KEY + KGAP, KEY, KEY, 'D', 'RIGHT', on('d'));
+    keycap(g, lx, ly + (KEY + KGAP) * 2, lw, 34, 'SHIFT  ·  SPRINT', '', on('shift'));
+  }
+  // right: mouse (o.mouse: until the first shot), then gun keys (with the move keys)
   const rx = x + SIDE;
-  let ry = y - (o.mouse ? 43 : 17);
+  let ry = y - (o.mouse ? (o.keys ? 43 : 19) : 17);
   if (o.mouse) {
     roundRect(g, rx, ry, 26, 38, 13);
     g.fillStyle = '#f4efe4';
@@ -380,9 +382,11 @@ export function drawKeyHint(g, x, y, o, alpha, W, H) {
     inkText(g, 'HOLD TO CHARGE · SCROLL TO LOOK', rx + 36, ry + 29, 11);
     ry += 52;
   }
-  for (let i = 0; i < 4; i++) keycap(g, rx + i * 34, ry, 30, 34, String(i + 1), '', i === o.gun);
-  inkText(g, 'GUNS', rx + 4 * 34 + 6, ry + 15, 16, YELLOW);
-  if (o.touch) inkText(g, 'NO KEYBOARD? TOUCH THE SCREEN', rx, ry + 48, 11);
+  if (o.keys) {
+    for (let i = 0; i < 4; i++) keycap(g, rx + i * 34, ry, 30, 34, String(i + 1), '', i === o.gun);
+    inkText(g, 'GUNS', rx + 4 * 34 + 6, ry + 15, 16, YELLOW);
+    if (o.touch) inkText(g, 'NO KEYBOARD? TOUCH THE SCREEN', rx, ry + 48, 11);
+  }
   g.restore();
 }
 
