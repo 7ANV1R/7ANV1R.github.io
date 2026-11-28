@@ -800,15 +800,159 @@ function createGame(shot, { W, H, Hw, PS, input, at }, onStop) {
     g.stroke();
     const d = Math.hypot(cx - cx0, cy - cy0) || 1;
     const v = power * rand(0.45, 1);
-    chunks.push({
-      c, w, h, ox: minx - cx, oy: miny - cy,
-      verts: pts.map(([x, y]) => [x - cx, y - cy]),
+    const verts = pts.map(([x, y]) => [x - cx, y - cy]);
+    // Rigid body: mass = area, inertia ≈ m·mean(r²)/2 (exact for a disc).
+    let area = 0, r2 = 0;
+    verts.forEach(([ax, ay], i) => {
+      const [bx, by] = verts[(i + 1) % verts.length];
+      area += ax * by - bx * ay;
+      r2 += ax * ax + ay * ay;
+    });
+    const m = Math.max(4, Math.abs(area) / 2);
+    // Contact probes: corners and edge midpoints, pulled 1.5px in so a piece
+    // doesn't start out touching the walls of the hole it was cut from.
+    const probe = [];
+    verts.forEach(([ax, ay], i) => {
+      const [bx, by] = verts[(i + 1) % verts.length];
+      for (const [px, py] of [[ax, ay], [(ax + bx) / 2, (ay + by) / 2]]) {
+        const l = Math.hypot(px, py) || 1, k = Math.max(0, l - 1.5) / l;
+        probe.push([px * k, py * k]);
+      }
+    });
+    const s = {
+      c, w, h, ox: minx - cx, oy: miny - cy, verts, probe,
+      im: 1 / m, ii: 2 / (m * (r2 / verts.length || 1)), maxR: Math.sqrt(Math.max(...verts.map(([x, y]) => x * x + y * y))),
       x: cx, y: cy, a: 0,
       vx: ((cx - cx0) / d) * v + rand(-60, 60),
       vy: ((cy - cy0) / d) * v - power * 0.5,
-      va: rand(-9, 9), rest: 0, life: 0, free: false,
-    });
+      va: rand(-9, 9), rest: 0, life: 0, jam: 0, ghost: false,
+    };
+    chunks.push(s);
     if (chunks.length > MAX_CHUNKS) bake(chunks.shift());
+    return s;
+  }
+
+  // Outward surface normal at a solid point: away from the solid pixels in a
+  // 4px disc. Wide on purpose; a 1px gradient on text glyphs is pure noise.
+  const NB = [];
+  for (let dy = -4; dy <= 4; dy += 2) for (let dx = -4; dx <= 4; dx += 2) if ((dx || dy) && dx * dx + dy * dy <= 16) NB.push([dx, dy]);
+  function normalAt(x, y) {
+    let nx = 0, ny = 0;
+    for (const [dx, dy] of NB) if (solid(x + dx, y + dy)) (nx -= dx), (ny -= dy);
+    const l = Math.hypot(nx, ny);
+    return l > 2 ? [nx / l, ny / l] : null; // null: buried, no clear way out
+  }
+
+  // One rigid-body step against the terrain mask: impulses at the touching
+  // probes with restitution + Coulomb friction, so contact off-centre makes
+  // a piece tip, rock, slide and settle on a flat side.
+  function stepChunk(s, h) {
+    s.vy += G * h;
+    s.x += s.vx * h;
+    s.y += s.vy * h;
+    s.a += s.va * h;
+    const c = Math.cos(s.a), si = Math.sin(s.a);
+    let hits = 0, buried = 0, cx = 0, cy = 0, slam = 0;
+    for (const [lx, ly] of s.probe) {
+      const rx = lx * c - ly * si, ry = lx * si + ly * c, px = s.x + rx, py = s.y + ry;
+      if (!solid(px, py)) continue;
+      hits++;
+      if (s.ghost) continue;
+      const n = normalAt(px, py);
+      if (!n) {
+        buried++;
+        continue;
+      }
+      const [nx, ny] = n;
+      let dep = 1;
+      while (dep < 6 && solid(px + nx * dep, py + ny * dep)) dep++;
+      cx += nx * dep;
+      cy += ny * dep;
+      const vn = (s.vx - s.va * ry) * nx + (s.vy + s.va * rx) * ny;
+      if (vn >= 0) continue;
+      slam = Math.min(slam, vn);
+      const rn = rx * ny - ry * nx;
+      const j = (-(1 + (vn < -150 ? 0.3 : 0)) * vn) / (s.im + s.ii * rn * rn);
+      s.vx += j * nx * s.im;
+      s.vy += j * ny * s.im;
+      s.va += j * rn * s.ii;
+      const tx = -ny, ty = nx, rt = rx * ty - ry * tx;
+      const vt = (s.vx - s.va * ry) * tx + (s.vy + s.va * rx) * ty;
+      const jt = Math.max(-0.6 * j, Math.min(0.6 * j, -vt / (s.im + s.ii * rt * rt)));
+      s.vx += jt * tx * s.im;
+      s.vy += jt * ty * s.im;
+      s.va += jt * rt * s.ii;
+    }
+    if (s.ghost) {
+      if (!hits || s.y + s.maxR > Hw) s.ghost = false; // clear of the page again (or at the floor): solid from now on
+      return;
+    }
+    const live = hits - buried;
+    if (live) {
+      s.x += (cx / live) * 0.8;
+      s.y += (cy / live) * 0.8;
+    }
+    if (slam < -220) cloud(s.x, s.y + 4, 4, 0.3, '#fbf7ee', '#c9c3d6', 0, -30);
+    // Wedged inside content (spawned overlapping it, or blasted into it):
+    // drop in front of the page until it's clear, like rubble falling past.
+    s.jam = buried > s.probe.length * 0.3 ? s.jam + h : 0;
+    if (s.jam > 0.12) s.ghost = true;
+  }
+
+  // Fracture ring around a hole: radial cracks split the content into shards.
+  // Some break off as live pieces (the ones above the hole drop into it,
+  // the ones beside it slump and slide), the rest only show the crack.
+  function fracture(x, y, r, hole, power) {
+    const n = hole.length, cracks = [], loose = [];
+    const pBreak = Math.min(0.6, r / 60);
+    // crack i starts at hole point k, runs out jagged to radius R
+    for (let k = 0; k < n; k += 2 + ((Math.random() * 3) | 0)) {
+      const a = Math.atan2(hole[k][1] - y, hole[k][0] - x), R = r * rand(1.6, 2.1), m = r * rand(1.15, 1.35);
+      const at = (rad, da) => [x + Math.cos(a + da) * rad, y + Math.sin(a + da) * rad];
+      cracks.push({ k, a, R, line: [hole[k], at(m, rand(-0.12, 0.12)), at(R, 0)], tail: at(R * rand(1.1, 1.35), rand(-0.15, 0.15)) });
+    }
+    if (cracks.length < 3) return () => {};
+    for (let i = 0; i < cracks.length; i++) {
+      const c0 = cracks[i], c1 = cracks[(i + 1) % cracks.length];
+      const arc = [];
+      for (let k = c0.k; k !== c1.k; k = (k + 1) % n) arc.push(hole[k]);
+      arc.push(hole[c1.k]);
+      const am = c0.a + (((c1.a - c0.a + Math.PI * 4) % (Math.PI * 2)) / 2), Rm = r * rand(1.5, 2.2);
+      const pts = [...arc, c1.line[1], c1.line[2], [x + Math.cos(am) * Rm, y + Math.sin(am) * Rm], c0.line[2], c0.line[1]];
+      // only shards that are mostly content; empty background doesn't shatter
+      const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+      let hits = solid(cx, cy) ? 1 : 0;
+      for (let j = 0; j < pts.length; j += 2) hits += solid(cx + (pts[j][0] - cx) * 0.7, cy + (pts[j][1] - cy) * 0.7);
+      if (hits < (pts.length / 2 + 1) * 0.6) continue;
+      if (Math.random() < pBreak) {
+        const s = makeChunk(pts, x, y, power * rand(0.1, 0.3));
+        if (s) {
+          s.va = rand(-1.5, 1.5); // big slabs tip over, they don't spin
+          loose.push(pts);
+        }
+      }
+    }
+    // Cut out what broke off now; the caller inks the hole, then calls the
+    // returned function for the cracks on top.
+    for (const p of loose) {
+      tracePath(pg, p);
+      pg.fill();
+    }
+    return () => {
+      pg.globalCompositeOperation = 'source-atop'; // cracks only on what's left
+      pg.strokeStyle = INK;
+      pg.lineWidth = r > 40 ? 3 : 2;
+      pg.lineJoin = 'round';
+      pg.beginPath();
+      for (const c of cracks) [...c.line, c.tail].forEach(([px, py], i) => (i ? pg.lineTo(px, py) : pg.moveTo(px, py)));
+      pg.stroke();
+      pg.lineWidth = 4;
+      for (const p of loose) {
+        tracePath(pg, p);
+        pg.stroke();
+      }
+      for (const p of loose) fillMask(p, 0);
+    };
   }
 
   function crater(x, y, r, nChunks, power) {
@@ -839,11 +983,15 @@ function createGame(shot, { W, H, Hw, PS, input, at }, onStop) {
     pg.globalCompositeOperation = 'source-atop'; // comic halftone scorch, only on what's there
     halftone(pg, x, y, r * 1.9, 'rgba(17,12,20,.85)', Math.min(3.2, 1.6 + r / 40), r > 40 ? 6 : 4.5);
     pg.globalCompositeOperation = 'destination-out';
+    pg.fillStyle = '#000'; // opaque, or the halftone's .85 alpha leaves a ghost of the content in the hole
+    const shards = fracture(x, y, r, poly, power); // copies + cuts its shards (after the scorch, so they carry it)
     tracePath(pg, poly);
     pg.fill();
+    shards();
     pg.globalCompositeOperation = 'source-atop'; // inked edge
     pg.strokeStyle = INK;
     pg.lineWidth = 4;
+    tracePath(pg, poly);
     pg.stroke();
     pg.restore();
     fillMask(poly, 0);
@@ -1574,28 +1722,20 @@ function createGame(shot, { W, H, Hw, PS, input, at }, onStop) {
     }
     bullets = bullets.filter((b) => !b.done);
 
-    // Chunks fly in front of the page. A falling chunk that enters solid from
-    // free air lands (bounces, then settles into terrain); while it's in front
-    // of a solid surface it just keeps falling past it.
+    // Chunks are rigid bodies colliding with the page (stepChunk), substepped
+    // so fast pieces don't tunnel through thin glyph strokes. A piece only
+    // turns back into terrain once it has truly come to rest; explosions
+    // reset `rest` and wake it.
     for (const s of chunks) {
       s.life += dt;
-      s.vy += G * dt;
       s.vx *= 1 - 0.35 * dt;
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      s.a += s.va * dt;
-      const touching = chunkVerts(s).some(([x, y]) => solid(x, y));
-      if (!touching) s.free = true;
-      else if (s.free && s.vy > 0) {
-        s.y -= s.vy * dt;
-        s.x -= s.vx * dt;
-        s.vy *= -rand(0.2, 0.35);
-        s.vx *= 0.55;
-        s.va = s.va * 0.5 + s.vx * 0.01;
-        if (Math.abs(s.vy) < 70) s.rest += dt * 3;
-        if (Math.abs(s.vy) > 160) cloud(s.x, s.y + 4, 4, 0.3, '#fbf7ee', '#c9c3d6', 0, -30);
-      }
-      if (s.rest > 0.25 || s.life > 7) {
+      s.va *= 1 - 0.4 * dt;
+      const travel = (Math.hypot(s.vx, s.vy) + Math.abs(s.va) * s.maxR) * dt;
+      const n = Math.min(8, Math.max(1, Math.ceil(travel / 3)));
+      for (let i = 0; i < n; i++) stepChunk(s, dt / n);
+      s.rest = !s.ghost && Math.hypot(s.vx, s.vy) < 25 && Math.abs(s.va) < 0.5 ? s.rest + dt : 0;
+      // ponytail: age cap only so a piece jittering forever can't pin a chunk slot
+      if (s.rest > 0.5 || s.life > 15) {
         bake(s);
         s.done = true;
       }
