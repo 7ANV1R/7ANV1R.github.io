@@ -4,8 +4,10 @@ import './index.css'
 import App from './App.jsx'
 import { ThemeProvider } from './contexts/ThemeContext.jsx'
 import { initAnalytics } from './analytics.js'
+import { registerWebMcpTools } from './webmcp.js'
 
 initAnalytics()
+registerWebMcpTools()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "skills": [
+    {
+      "name": "store-screenshot-studio",
+      "type": "archive",
+      "description": "Designs App Store and Google Play screenshots for any app or game from its raw screen captures, in every store size. Use when the user asks to make, design, redo or resize store screenshots or a Play Store feature graphic.",
+      "url": "/.well-known/agent-skills/store-screenshot-studio.tar.gz",
+      "digest": "sha256:67308691c9395ce618a7572fb13212b1470ebf1866cfe9ebbc6cd3da73824997"
+    }
+  ]
+}

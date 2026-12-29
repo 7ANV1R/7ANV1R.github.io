@@ -1,0 +1,27 @@
+{
+  "specVersion": "0.9",
+  "host": { "displayName": "Tanvir Ibn Mizan" },
+  "entries": [
+    {
+      "identifier": "urn:air:tanvir.wiki:profile",
+      "displayName": "Tanvir Ibn Mizan: profile, experience and projects",
+      "type": "text/plain",
+      "url": "https://tanvir.wiki/llms.txt",
+      "representativeQueries": [
+        "who is Tanvir Ibn Mizan",
+        "which Flutter projects has Tanvir built",
+        "how do I contact Tanvir Ibn Mizan"
+      ]
+    },
+    {
+      "identifier": "urn:air:tanvir.wiki:agent-skills",
+      "displayName": "Agent skills by Tanvir Ibn Mizan",
+      "type": "application/agent-skills+json",
+      "url": "https://tanvir.wiki/.well-known/agent-skills/index.json",
+      "representativeQueries": [
+        "make App Store screenshots for my app",
+        "design a Google Play feature graphic"
+      ]
+    }
+  ]
+}
