@@ -1,8 +1,10 @@
-// Read-only MCP server at tanvir.wiki/mcp. It serves data that is already public
+// Read-only MCP server at tanvir.wiki/mcp, plus search for agents at
+// tanvir.wiki/.well-known/search?q=. It serves data that is already public
 // on the site: no secrets, no storage, no login, and nothing a caller sends is
 // ever used to build a URL.
 // Deploy: cd worker && npm ci && wrangler deploy && node test.mjs https://tanvir.wiki
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
+import { search } from './search.js';
 
 const SITE = 'https://tanvir.wiki';
 const VERSION = '1.0.0';
@@ -34,7 +36,7 @@ async function read(path) {
     cf: { cacheTtl: 300, cacheEverything: true },
   });
   if (!res.ok) throw new Error('Source unavailable');
-  return { content: [{ type: 'text', text: await res.text() }] };
+  return res.text();
 }
 
 const mcp = createMcpHandler(
@@ -44,7 +46,7 @@ const mcp = createMcpHandler(
       server.registerTool(
         name,
         { description, annotations: { readOnlyHint: true, openWorldHint: false } },
-        () => read(path),
+        async () => ({ content: [{ type: 'text', text: await read(path) }] }),
       );
     }
     return server;
@@ -63,14 +65,25 @@ function secure(res) {
 const deny = (status, message, headers) => new Response(message, { status, headers });
 
 async function handle(request, env) {
-  const { hostname, pathname } = new URL(request.url);
+  const { hostname, pathname, searchParams } = new URL(request.url);
   if (hostname !== 'tanvir.wiki') return deny(404, 'Not found');
 
   const { success } = await env.LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' });
   if (!success) return deny(429, 'Too many requests', { 'Retry-After': '60' });
 
+  const isRead = request.method === 'GET' || request.method === 'HEAD';
+
+  if (pathname === '/.well-known/search') {
+    if (!isRead) return deny(405, 'Method not allowed', { Allow: 'GET, HEAD' });
+    const query = searchParams.get('q')?.trim();
+    if (!query || query.length > 200) return deny(400, 'Add ?q= with 1 to 200 characters');
+    return new Response(search(await read('/llms.txt'), query), {
+      headers: { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'public, max-age=300' },
+    });
+  }
+
   if (pathname === '/mcp/server-card') {
-    if (request.method !== 'GET' && request.method !== 'HEAD') return deny(405, 'Method not allowed', { Allow: 'GET, HEAD' });
+    if (!isRead) return deny(405, 'Method not allowed', { Allow: 'GET, HEAD' });
     return new Response(CARD, {
       headers: {
         'Content-Type': 'application/mcp-server-card+json',

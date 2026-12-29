@@ -1,0 +1,8 @@
+---
+agent:
+  instructions: "Use this search API to find relevant content across this site with keywords or natural-language queries, instead of crawling individual pages. Results are returned in Markdown."
+  endpoint: "https://tanvir.wiki/.well-known/search?q={query}"
+  method: "GET"
+  documentation: "https://tanvir.wiki/openapi.json"
+---
+

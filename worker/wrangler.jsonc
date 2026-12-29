@@ -6,7 +6,8 @@
   "compatibility_date": "2026-09-01",
   "routes": [
     { "pattern": "tanvir.wiki/mcp", "zone_name": "tanvir.wiki" },
-    { "pattern": "tanvir.wiki/mcp/*", "zone_name": "tanvir.wiki" }
+    { "pattern": "tanvir.wiki/mcp/*", "zone_name": "tanvir.wiki" },
+    { "pattern": "tanvir.wiki/.well-known/search*", "zone_name": "tanvir.wiki" }
   ],
   // No second public address.
   "workers_dev": false,

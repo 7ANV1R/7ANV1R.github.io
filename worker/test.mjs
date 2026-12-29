@@ -46,6 +46,24 @@ const checks = {
     assert.match(card.name, /^[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+$/);
     assert.equal(card.remotes[0].url, 'https://tanvir.wiki/mcp');
   },
+  'search finds the right line first': async () => {
+    const res = await fetch(`${base}/.well-known/search?q=${encodeURIComponent('which projects use Swift?')}`);
+    assert.equal(res.headers.get('content-type'), 'text/markdown; charset=utf-8');
+    const body = await res.text();
+    assert.match(body, /^# Search results\n\n- \*\*Projects:\*\* \[Flaran\]/);
+  },
+  'search handles no match without echoing the query': async () => {
+    const body = await (await fetch(`${base}/.well-known/search?q=zzqx%3Cscript%3E`)).text();
+    assert.match(body, /No matches/);
+    assert(!body.includes('zzqx'));
+  },
+  'search rejects bad requests': async () => {
+    const url = `${base}/.well-known/search`;
+    assert.equal((await fetch(url)).status, 400);
+    assert.equal((await fetch(`${url}?q=${'x'.repeat(201)}`)).status, 400);
+    assert.equal((await fetch(`${url}?q=a`, { method: 'POST' })).status, 405);
+    assert.equal((await fetch(`${url}ing?q=a`)).status, 404);
+  },
   'safety headers': async () => {
     const res = await post({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');

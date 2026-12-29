@@ -6,10 +6,10 @@
 - Software engineer focused on cross-platform mobile apps with Flutter. Enjoys designs with motion and small interactions that make an app feel alive. Started coding back when people wrote code by hand and copied answers from Stack Overflow.
 - Tools: Flutter, Dart, React, Node.js, Firebase, Supabase, Figma, Rive.
 
-## Experience
-- Software Engineer II, weDevs (Sep 2024 – Present)
-- Mobile Application Developer (Flutter), RetinaSoft (May 2023 – Aug 2024)
-- Junior Mobile Application Developer (Flutter), NexusLab (Aug 2021 – Sep 2022)
+## Work experience
+- Software Engineer II, weDevs (Sep 2024 – Present): Dokan Vendor app (iOS and Android), JSON-driven UI system for the white-label Dokan Customer app, FlyCommerce Admin app, FlyHR, WP Project Manager and FlyPOS, plus most of the app release process.
+- Mobile Application Developer (Flutter), RetinaSoft (May 2023 – Aug 2024): real estate and e-commerce apps, push notifications, video calling with CallKit, offline-first data with server sync.
+- Junior Mobile Application Developer (Flutter), NexusLab (Aug 2021 – Sep 2022): Google Maps and background location tracking with review-based alerts, real-time chat over WebSockets.
 
 ## Projects
 - [Store Screenshot Studio](https://github.com/7ANV1R/Store-Screenshot-Studio): Claude Code skill that turns raw app screenshots into App Store and Google Play listing images
@@ -19,7 +19,7 @@
 - [Weather Assistant – Flutter MCP](https://github.com/7ANV1R/flutter-mcp-chatbot): weather chatbot where Gemini calls weather tools on an MCP server (Flutter, mcp_dart, OpenWeather API)
 - [Tyke – Shoe App](https://github.com/7ANV1R/shoe_app): early Flutter practice project with small interaction animations
 
-## Links
+## Contact and links
 - Website: https://tanvir.wiki
 - GitHub: https://github.com/7ANV1R
 - LinkedIn: https://linkedin.com/in/7anv1r

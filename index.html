@@ -103,6 +103,12 @@
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
     <meta name="theme-color" content="#7cc248" />
 
+    <!-- Search for AI agents, served by worker/. Same values as src/data/agent_frontmatter.yml. -->
+    <meta name="agent:instructions" content="Use this search API to find relevant content across this site with keywords or natural-language queries, instead of crawling individual pages. Results are returned in Markdown." />
+    <meta name="agent:endpoint" content="https://tanvir.wiki/.well-known/search?q={query}" />
+    <meta name="agent:method" content="GET" />
+    <meta name="agent:documentation" content="https://tanvir.wiki/openapi.json" />
+
     <!-- Structured data: WebSite (site name in results) + ProfilePage about the Person -->
     <script type="application/ld+json">
       {

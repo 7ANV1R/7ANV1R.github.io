@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && cp dist/llms.txt dist/index.md && mkdir -p dist/api && cp src/data/recent_projects.json dist/api/projects.json",
+    "build": "vite build && cat src/data/agent_frontmatter.yml dist/llms.txt > dist/index.md && mkdir -p dist/api && cp src/data/recent_projects.json dist/api/projects.json",
     "lint": "eslint .",
     "preview": "vite preview",
     "deploy": "npm run build"

@@ -7,6 +7,23 @@
   },
   "servers": [{ "url": "https://tanvir.wiki" }],
   "paths": {
+    "/.well-known/search": {
+      "get": {
+        "operationId": "search",
+        "summary": "Search the site with keywords or a question",
+        "parameters": [
+          { "name": "q", "in": "query", "required": true, "schema": { "type": "string", "minLength": 1, "maxLength": 200 }, "example": "Flutter projects" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 10 matching lines, best match first",
+            "content": { "text/markdown": { "schema": { "type": "string" } } }
+          },
+          "400": { "description": "The q parameter is missing or longer than 200 characters" },
+          "429": { "description": "Too many requests. Retry after the Retry-After header." }
+        }
+      }
+    },
     "/api/projects.json": {
       "get": {
         "operationId": "listProjects",
