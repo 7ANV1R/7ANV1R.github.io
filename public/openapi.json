@@ -1,0 +1,57 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "tanvir.wiki",
+    "version": "1.0.0",
+    "description": "Tanvir Ibn Mizan's profile and projects. Public and read-only, no sign-in or API key."
+  },
+  "servers": [{ "url": "https://tanvir.wiki" }],
+  "paths": {
+    "/api/projects.json": {
+      "get": {
+        "operationId": "listProjects",
+        "summary": "List Tanvir's projects",
+        "responses": {
+          "200": {
+            "description": "All projects",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Project" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/llms.txt": {
+      "get": {
+        "operationId": "getProfile",
+        "summary": "Get Tanvir's profile, work experience, projects and contact links as Markdown",
+        "responses": {
+          "200": {
+            "description": "The profile",
+            "content": { "text/plain": { "schema": { "type": "string" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Project": {
+        "type": "object",
+        "required": ["id", "title", "description", "tools", "githubUrl"],
+        "properties": {
+          "id": { "type": "integer" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "tools": { "type": "array", "items": { "type": "string" } },
+          "thumbnail": { "type": "string", "description": "Path on tanvir.wiki" },
+          "videoPreview": { "type": "string", "description": "Path on tanvir.wiki" },
+          "githubUrl": { "type": "string", "format": "uri" },
+          "demoUrl": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://tanvir.wiki/api/projects.json",
+      "service-desc": [{ "href": "https://tanvir.wiki/openapi.json", "type": "application/vnd.oai.openapi+json" }]
+    }
+  ]
+}

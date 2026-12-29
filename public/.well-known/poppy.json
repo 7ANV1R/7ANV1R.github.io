@@ -1,0 +1,12 @@
+{
+  "protocol_version": "1.0",
+  "organization": { "name": "Tanvir Ibn Mizan", "domain": "tanvir.wiki" },
+  "apis": [
+    {
+      "type": "openapi",
+      "url": "https://tanvir.wiki/openapi.json",
+      "description": "Read Tanvir's profile, work experience and projects. No sign-in needed."
+    }
+  ],
+  "web": {}
+}
