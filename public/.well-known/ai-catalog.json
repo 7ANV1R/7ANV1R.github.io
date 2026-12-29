@@ -22,6 +22,16 @@
         "make App Store screenshots for my app",
         "design a Google Play feature graphic"
       ]
+    },
+    {
+      "identifier": "urn:air:tanvir.wiki:mcp:profile",
+      "displayName": "MCP server: profile and projects of Tanvir Ibn Mizan",
+      "type": "application/mcp-server-card+json",
+      "url": "https://tanvir.wiki/mcp/server-card",
+      "representativeQueries": [
+        "what has Tanvir Ibn Mizan built",
+        "where has Tanvir Ibn Mizan worked"
+      ]
     }
   ]
 }

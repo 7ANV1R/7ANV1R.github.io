@@ -1,0 +1,8 @@
+{
+  "name": "tanvir-wiki-mcp",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0"
+  }
+}
